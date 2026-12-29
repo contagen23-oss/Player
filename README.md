@@ -43,7 +43,9 @@ OAuth neste repositório.
 Alternativa: a fonte também pode ser o diretório `musicas/` deste
 repositório (`fonte: "github"` no `config.js`), com a mesma estrutura de
 pastas. Na interface, em "Fonte da biblioteca", dá para testar outra
-configuração só naquele aparelho.
+configuração só naquele aparelho; isso não substitui a configuração oficial
+e portátil do `config.js`. O botão "Usar configuração oficial" apaga o teste
+local e volta ao `config.js`.
 
 Detalhes:
 

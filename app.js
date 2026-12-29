@@ -25,6 +25,7 @@ const els = {
   githubFields: $("githubFields"),
   driveFolderInput: $("driveFolderInput"),
   driveKeyInput: $("driveKeyInput"),
+  resetSourceBtn: $("resetSourceBtn"),
   playerBar: $("playerBar"),
   expand: $("expandBtn"),
   playerExtra: $("playerExtra"),
@@ -176,8 +177,9 @@ function effectiveConfig() {
     fonte: over.fonte || CONFIG.fonte || "drive",
     diretorio: (over.diretorio || githubCfg.diretorio || CONFIG.diretorio || "musicas")
       .replace(/^\/+|\/+$/g, "") || "musicas",
-    pastaId: over.pastaId != null ? over.pastaId : (driveCfg.pastaId || ""),
-    chaveApi: over.chaveApi != null ? over.chaveApi : (driveCfg.chaveApi || ""),
+    // Um teste local em branco nunca apaga a configuração oficial do config.js.
+    pastaId: over.pastaId ? over.pastaId : (driveCfg.pastaId || ""),
+    chaveApi: over.chaveApi ? over.chaveApi : (driveCfg.chaveApi || ""),
   };
 }
 
@@ -388,6 +390,11 @@ els.directoryForm.addEventListener("submit", (e) => {
     chaveApi: els.driveKeyInput.value.trim(),
   };
   try { localStorage.setItem("player-fonte", JSON.stringify(override)); } catch (_) { /* ignora */ }
+  loadLibrary();
+});
+
+els.resetSourceBtn.addEventListener("click", () => {
+  try { localStorage.removeItem("player-fonte"); } catch (_) { /* ignora */ }
   loadLibrary();
 });
 
