@@ -23,6 +23,10 @@ const els = {
   playerBar: $("playerBar"),
   expand: $("expandBtn"),
   playerExtra: $("playerExtra"),
+  tabLibrary: $("tabLibrary"),
+  tabQueue: $("tabQueue"),
+  libraryPanel: $("libraryPanel"),
+  queuePanel: $("queuePanel"),
   tree: $("tree"),
   playAll: $("playAllBtn"),
   artwork: $("artwork"),
@@ -1111,6 +1115,16 @@ if ("mediaSession" in navigator) {
 }
 
 /* ---------------- início ---------------- */
+
+function showTab(which) {
+  const library = which === "library";
+  els.tabLibrary.classList.toggle("active", library);
+  els.tabQueue.classList.toggle("active", !library);
+  els.libraryPanel.classList.toggle("active", library);
+  els.queuePanel.classList.toggle("active", !library);
+}
+els.tabLibrary.addEventListener("click", () => showTab("library"));
+els.tabQueue.addEventListener("click", () => showTab("queue"));
 
 els.expand.addEventListener("click", () => {
   const expanded = els.playerBar.classList.toggle("expanded");
