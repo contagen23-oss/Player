@@ -729,7 +729,6 @@ function playAt(index, options = {}) {
   updateNowPlaying(track);
   renderQueue();
   renderTreePlaying();
-  ensureVisualizer();
 
   els.audio.play().catch(() => {
     els.abStatus.textContent = "Não consegui tocar “" + track.title + "”. Toque no play para tentar de novo.";
@@ -779,6 +778,13 @@ function stopPlaybackUI() {
   els.currentTime.textContent = "0:00";
   els.duration.textContent = "0:00";
   clearAB(false);
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = null;
+    navigator.mediaSession.playbackState = "none";
+    if ("setPositionState" in navigator.mediaSession) {
+      try { navigator.mediaSession.setPositionState(); } catch (_) {}
+    }
+  }
   updatePlayIcon();
 }
 
@@ -794,10 +800,34 @@ function updatePlayIcon() {
   els.playIcon.hidden = playing;
   els.pauseIcon.hidden = !playing;
   document.body.classList.toggle("playing", playing);
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.playbackState = state.current
+      ? (playing ? "playing" : "paused")
+      : "none";
+  }
+  updateMediaPositionState();
+  if (playing) startVisualizer();
+  else stopVisualizer();
+}
+
+function updateMediaPositionState() {
+  if (!("mediaSession" in navigator) || !("setPositionState" in navigator.mediaSession)) return;
+  const duration = els.audio.duration;
+  if (!state.current || !Number.isFinite(duration) || duration <= 0) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration,
+      playbackRate: els.audio.playbackRate || 1,
+      position: Math.min(Math.max(els.audio.currentTime || 0, 0), duration),
+    });
+  } catch (_) { /* alguns navegadores recusam estados parciais */ }
 }
 
 els.audio.addEventListener("play", updatePlayIcon);
+els.audio.addEventListener("playing", updatePlayIcon);
 els.audio.addEventListener("pause", updatePlayIcon);
+els.audio.addEventListener("ratechange", updateMediaPositionState);
+els.audio.addEventListener("seeked", updateMediaPositionState);
 
 els.play.addEventListener("click", togglePlay);
 function togglePlay() {
@@ -808,7 +838,6 @@ function togglePlay() {
     return;
   }
   if (els.audio.paused) {
-    ensureVisualizer();
     els.audio.play().catch(() => {});
   } else {
     els.audio.pause();
@@ -947,9 +976,16 @@ els.audio.addEventListener("timeupdate", () => {
     els.audio.currentTime = a;
   }
   updateProgressUI();
+  updateMediaPositionState();
 });
-els.audio.addEventListener("loadedmetadata", updateProgressUI);
-els.audio.addEventListener("durationchange", updateProgressUI);
+els.audio.addEventListener("loadedmetadata", () => {
+  updateProgressUI();
+  updateMediaPositionState();
+});
+els.audio.addEventListener("durationchange", () => {
+  updateProgressUI();
+  updateMediaPositionState();
+});
 
 els.progress.addEventListener("input", () => {
   state.seeking = true;
@@ -1156,57 +1192,66 @@ els.speed.addEventListener("change", () => {
   saveSettings();
 });
 
-/* ---------------- visualizador ---------------- */
+/* ---------------- visualizador ----------------
+   As barrinhas são só enfeite e NÃO leem o áudio de verdade.
+   Antes elas usavam a Web Audio API (createMediaElementSource), que
+   desvia o som do elemento <audio> para um AudioContext. Com a tela
+   bloqueada o Android suspende esse contexto e a música parava — e o
+   Chrome nem mostra notificação de mídia para som da Web Audio API.
+   Tocando direto no elemento <audio>, o Player continua em segundo
+   plano e aparece nos controles de mídia, como um player normal. */
 
-let audioCtx = null;
-let analyser = null;
+let visualizerFrame = null;
 
-function ensureVisualizer() {
-  try {
-    if (!audioCtx) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      audioCtx = new Ctx();
-      const source = audioCtx.createMediaElementSource(els.audio);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 128;
-      source.connect(analyser);
-      analyser.connect(audioCtx.destination);
-      drawVisualizer();
-    }
-    if (audioCtx.state === "suspended") audioCtx.resume();
-  } catch (_) { /* visualizador é enfeite: se falhar, a música continua */ }
-}
-
-function drawVisualizer() {
+function startVisualizer() {
+  if (visualizerFrame != null) return;
+  if (els.audio.paused || document.hidden || els.playerExtra.hidden) return;
   const canvas = els.visualizer;
   const ctx = canvas.getContext("2d");
-  const data = new Uint8Array(analyser.frequencyBinCount);
+  if (!ctx) return;
   const bars = 36;
 
-  function frame() {
-    requestAnimationFrame(frame);
+  function frame(now) {
+    visualizerFrame = null;
+    if (els.audio.paused || document.hidden || els.playerExtra.hidden) return;
     const { width, height } = canvas;
     ctx.clearRect(0, 0, width, height);
-    if (els.audio.paused) return;
-    analyser.getByteFrequencyData(data);
     const barW = width / bars;
     const gradient = ctx.createLinearGradient(0, height, 0, 0);
     gradient.addColorStop(0, "rgba(255,92,122,0.85)");
     gradient.addColorStop(1, "rgba(255,179,92,0.9)");
     ctx.fillStyle = gradient;
+    const t = now / 1000;
     for (let i = 0; i < bars; i++) {
-      const v = data[Math.floor((i / bars) * data.length * 0.75)] / 255;
+      const wave =
+        0.45 +
+        0.28 * Math.sin(t * 2.7 + i * 0.55) +
+        0.18 * Math.sin(t * 5.1 + i * 1.35) +
+        0.09 * Math.sin(t * 9.3 + i * 2.6);
+      const v = Math.min(1, Math.max(0.06, wave));
       const h = Math.max(3, v * height);
       const x = i * barW + barW * 0.18;
       const w = barW * 0.64;
       ctx.beginPath();
-      ctx.roundRect(x, height - h, w, h, 4);
+      if (ctx.roundRect) ctx.roundRect(x, height - h, w, h, 4);
+      else ctx.rect(x, height - h, w, h);
       ctx.fill();
     }
+    visualizerFrame = requestAnimationFrame(frame);
   }
-  frame();
+  visualizerFrame = requestAnimationFrame(frame);
 }
+
+function stopVisualizer() {
+  if (visualizerFrame != null) cancelAnimationFrame(visualizerFrame);
+  visualizerFrame = null;
+}
+
+document.addEventListener("visibilitychange", () => {
+  // Só a animação pausa com a tela bloqueada; o áudio segue tocando.
+  if (document.hidden) stopVisualizer();
+  else startVisualizer();
+});
 
 /* ---------------- teclado e mídia do sistema ---------------- */
 
@@ -1242,12 +1287,22 @@ window.addEventListener("keydown", (e) => {
 });
 
 if ("mediaSession" in navigator) {
-  navigator.mediaSession.setActionHandler("play", () => els.audio.play().catch(() => {}));
-  navigator.mediaSession.setActionHandler("pause", () => els.audio.pause());
-  navigator.mediaSession.setActionHandler("nexttrack", () => nextTrack(true));
-  navigator.mediaSession.setActionHandler("previoustrack", prevTrack);
-  navigator.mediaSession.setActionHandler("seekbackward", () => seekBy(-10));
-  navigator.mediaSession.setActionHandler("seekforward", () => seekBy(10));
+  const setMediaHandler = (action, handler) => {
+    try { navigator.mediaSession.setActionHandler(action, handler); } catch (_) {}
+  };
+  setMediaHandler("play", () => els.audio.play().catch(() => {}));
+  setMediaHandler("pause", () => els.audio.pause());
+  setMediaHandler("stop", () => stopAtEnd());
+  setMediaHandler("nexttrack", () => nextTrack(true));
+  setMediaHandler("previoustrack", prevTrack);
+  setMediaHandler("seekbackward", (details) => seekBy(-(details.seekOffset || 10)));
+  setMediaHandler("seekforward", (details) => seekBy(details.seekOffset || 10));
+  setMediaHandler("seekto", (details) => {
+    if (!state.current || details.seekTime == null) return;
+    if (details.fastSeek && "fastSeek" in els.audio) els.audio.fastSeek(details.seekTime);
+    else els.audio.currentTime = details.seekTime;
+    updateMediaPositionState();
+  });
 }
 
 /* ---------------- início ---------------- */
@@ -1266,7 +1321,15 @@ els.expand.addEventListener("click", () => {
   const expanded = els.playerBar.classList.toggle("expanded");
   els.playerExtra.hidden = !expanded;
   els.expand.setAttribute("aria-expanded", String(expanded));
+  if (expanded) startVisualizer();
+  else stopVisualizer();
 });
+
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
 
 loadSettings();
 updatePlayIcon();

@@ -76,8 +76,17 @@ Detalhes:
   90 ou 120 minutos, em um tempo personalizado, no fim da faixa atual ou no
   fim do álbum — com contagem regressiva na tela e fade-out suave nos últimos
   15 segundos.
+- **Segundo plano**: a música continua tocando com a tela bloqueada ou
+  com outro aplicativo na frente, e o Player aparece nos controles de
+  mídia do Android (notificação e tela de bloqueio), com tocar/pausar,
+  faixa anterior/próxima e avanço/retorno. Para isso o áudio toca direto
+  no elemento `<audio>` do navegador, sem passar pela Web Audio API — o
+  visualizador é só uma animação decorativa e não lê o som.
+- **Instalável**: pelo menu do Chrome no celular, em **Instalar
+  aplicativo** (ou **Adicionar à tela inicial**), o Player vira um
+  aplicativo com ícone próprio, sem barra de endereço.
 - **Extras**: barra de player fixa embaixo (como aplicativo de celular),
-  visualizador de áudio, capa do álbum, atalhos de teclado, controles de
+  visualizador animado, capa do álbum, atalhos de teclado, controles de
   mídia do sistema e preferências salvas (volume, aleatório, repetição,
   velocidade e diretório).
 
@@ -89,6 +98,9 @@ Detalhes:
 | `styles.css` | Visual (tema escuro, responsivo, barra inferior)   |
 | `app.js`     | Toda a lógica do player                            |
 | `config.js`  | Fonte da biblioteca: pasta do Drive + chave restrita |
+| `manifest.webmanifest` | Identidade do aplicativo instalável        |
+| `icon.svg`   | Ícone do aplicativo                                |
+| `sw.js`      | Service worker (instalação e abertura sem conexão) |
 | `musicas/`   | Diretório da biblioteca (Gênero/Artista/Álbum)     |
 
 Sem dependências e sem etapa de build: é HTML, CSS e JavaScript puros,
