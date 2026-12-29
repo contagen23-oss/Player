@@ -127,7 +127,7 @@ body.playing .brand-disc { animation: spin 5s linear infinite; }
 .directory-config form { margin-top: 12px; }
 .directory-config label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
 .directory-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.directory-row input {
+.directory-row input, .directory-row select {
   flex: 1 1 160px;
   background: var(--bg-soft);
   border: 1px solid var(--panel-border);
@@ -135,7 +135,9 @@ body.playing .brand-disc { animation: spin 5s linear infinite; }
   padding: 8px 14px;
   outline: none;
 }
-.directory-row input:focus { border-color: var(--accent); }
+.directory-row input:focus, .directory-row select:focus { border-color: var(--accent); }
+.directory-config label { margin-top: 10px; }
+.directory-config code { background: rgba(255,255,255,0.09); border-radius: 6px; padding: 1px 6px; color: var(--accent-2); }
 .directory-config p { color: var(--muted); font-size: 0.82rem; line-height: 1.5; margin: 10px 0 2px; }
 
 /* ---------- Biblioteca ---------- */

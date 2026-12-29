@@ -7,7 +7,7 @@
 <meta name="description" content="Aplicativo web de áudio que carrega sua biblioteca do diretório configurado, organizada por gênero, artista e álbum, com repetição A-B, todos os modos de repetição e timer de desligamento automático.">
 <meta name="theme-color" content="#0c0c12">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23121218'/%3E%3Ccircle cx='50' cy='50' r='18' fill='%23ff5c7a'/%3E%3Ccircle cx='50' cy='50' r='5' fill='%23fff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 
@@ -43,14 +43,38 @@
     </div>
 
     <details class="directory-config">
-      <summary>Diretório da biblioteca: <strong id="directoryName">musicas</strong></summary>
+      <summary>Fonte da biblioteca: <strong id="directoryName">Google Drive</strong></summary>
       <form id="directoryForm">
-        <label for="directoryInput">Pasta raiz dentro do repositório</label>
+        <label for="sourceSelect">De onde o player carrega as músicas</label>
         <div class="directory-row">
-          <input id="directoryInput" type="text" value="musicas" autocomplete="off" spellcheck="false">
-          <button class="btn btn-small btn-primary" type="submit">Carregar diretório</button>
+          <select id="sourceSelect">
+            <option value="drive">Google Drive (pasta pública)</option>
+            <option value="github">Diretório no GitHub</option>
+          </select>
         </div>
-        <p>Estrutura esperada: <strong>Diretório → Gênero → Artista → Álbum → Músicas</strong>. O player carrega esse diretório sozinho ao abrir — não é preciso abrir pasta nenhuma.</p>
+
+        <div id="driveFields">
+          <label for="driveFolderInput">Link ou ID da pasta pública do Drive</label>
+          <div class="directory-row">
+            <input id="driveFolderInput" type="text" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off" spellcheck="false">
+          </div>
+          <label for="driveKeyInput">Chave de API do Google Cloud (restrita ao site do player)</label>
+          <div class="directory-row">
+            <input id="driveKeyInput" type="text" placeholder="AIza…" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+
+        <div id="githubFields" hidden>
+          <label for="directoryInput">Pasta raiz dentro do repositório</label>
+          <div class="directory-row">
+            <input id="directoryInput" type="text" value="musicas" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+
+        <div class="directory-row" style="margin-top:10px">
+          <button class="btn btn-small btn-primary" type="submit">Carregar biblioteca</button>
+        </div>
+        <p>Estrutura esperada: <strong>Pasta raiz → Gênero → Artista → Álbum → Músicas</strong>. A configuração oficial fica no <code>config.js</code> e viaja com o player; o que você alterar aqui vale só neste aparelho, para testar.</p>
       </form>
     </details>
 
@@ -203,7 +227,7 @@
 
 <audio id="audio" preload="metadata" crossorigin="anonymous"></audio>
 
-<script src="config.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

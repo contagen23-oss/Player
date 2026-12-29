@@ -20,6 +20,11 @@ const els = {
   directoryName: $("directoryName"),
   directoryForm: $("directoryForm"),
   directoryInput: $("directoryInput"),
+  sourceSelect: $("sourceSelect"),
+  driveFields: $("driveFields"),
+  githubFields: $("githubFields"),
+  driveFolderInput: $("driveFolderInput"),
+  driveKeyInput: $("driveKeyInput"),
   playerBar: $("playerBar"),
   expand: $("expandBtn"),
   playerExtra: $("playerExtra"),
@@ -158,24 +163,34 @@ function loadSettings() {
 
 const CONFIG = window.PLAYER_CONFIG || {};
 
-function configuredDirectory() {
-  let dir = "";
-  try { dir = localStorage.getItem("player-diretorio") || ""; } catch (_) { /* ignora */ }
-  if (!dir) dir = CONFIG.diretorio || "musicas";
-  return dir.replace(/^\/+|\/+$/g, "") || "musicas";
+function localOverride() {
+  try { return JSON.parse(localStorage.getItem("player-fonte") || "{}"); }
+  catch (_) { return {}; }
+}
+
+function effectiveConfig() {
+  const over = localOverride();
+  const driveCfg = CONFIG.drive || {};
+  const githubCfg = CONFIG.github || {};
+  return {
+    fonte: over.fonte || CONFIG.fonte || "drive",
+    diretorio: (over.diretorio || githubCfg.diretorio || CONFIG.diretorio || "musicas")
+      .replace(/^\/+|\/+$/g, "") || "musicas",
+    pastaId: over.pastaId != null ? over.pastaId : (driveCfg.pastaId || ""),
+    chaveApi: over.chaveApi != null ? over.chaveApi : (driveCfg.chaveApi || ""),
+  };
 }
 
 function repositoryInfo() {
-  // No GitHub Pages dá para deduzir dono/repositório do endereço;
-  // fora dele, usa o que estiver no config.js.
+  const githubCfg = CONFIG.github || {};
   const host = window.location.hostname || "";
   if (host.endsWith(".github.io")) {
     const owner = host.replace(/\.github\.io$/, "");
     const repo = window.location.pathname.split("/").filter(Boolean)[0] || "";
-    if (owner && repo) return { owner, repo, branch: CONFIG.branch || "main" };
+    if (owner && repo) return { owner, repo, branch: githubCfg.branch || CONFIG.branch || "main" };
   }
-  const parts = String(CONFIG.repositorio || "").split("/");
-  return { owner: parts[0] || "", repo: parts[1] || "", branch: CONFIG.branch || "main" };
+  const parts = String(githubCfg.repositorio || CONFIG.repositorio || "").split("/");
+  return { owner: parts[0] || "", repo: parts[1] || "", branch: githubCfg.branch || CONFIG.branch || "main" };
 }
 
 function encodePath(p) {
@@ -228,36 +243,127 @@ async function fetchDirectoryTree(directory) {
     .map((node) => ({ path: node.path, url: fileUrl(node.path) }));
 }
 
+/* ---- Google Drive (pasta pública + chave de API restrita) ---- */
+
+function extractDriveId(value) {
+  const v = String(value || "").trim();
+  const folderMatch = v.match(/\/folders\/([\w-]+)/);
+  if (folderMatch) return folderMatch[1];
+  const idMatch = v.match(/[?&]id=([\w-]+)/);
+  if (idMatch) return idMatch[1];
+  return v;
+}
+
+async function driveListChildren(folderId, chaveApi) {
+  const children = [];
+  let pageToken = "";
+  do {
+    const params = new URLSearchParams({
+      q: "'" + folderId + "' in parents and trashed = false",
+      fields: "nextPageToken,files(id,name,mimeType)",
+      pageSize: "1000",
+      key: chaveApi,
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const res = await fetch("https://www.googleapis.com/drive/v3/files?" + params.toString());
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = data && data.error && data.error.message ? data.error.message : "HTTP " + res.status;
+      if (res.status === 400) throw new Error("chave de API inválida ou Drive API não ativada (" + detail + ")");
+      if (res.status === 403) throw new Error("acesso negado — confira se a pasta está pública e se a chave está restringida ao endereço do player (" + detail + ")");
+      if (res.status === 404) throw new Error("pasta não encontrada — confira o ID/link da pasta (" + detail + ")");
+      throw new Error(detail);
+    }
+    children.push(...(data.files || []));
+    pageToken = data.nextPageToken || "";
+  } while (pageToken);
+  return children;
+}
+
+async function fetchDriveTree(pastaId, chaveApi) {
+  const rootId = extractDriveId(pastaId);
+  if (!rootId) throw new Error("falta o ID/link da pasta do Drive");
+  if (!chaveApi) throw new Error("falta a chave de API do Google Cloud");
+  const entries = [];
+  const visited = new Set();
+  let level = [{ id: rootId, path: "" }];
+  while (level.length) {
+    const nextLevel = [];
+    const results = await Promise.all(level.map(async (folder) => {
+      if (visited.has(folder.id)) return [];
+      visited.add(folder.id);
+      const children = await driveListChildren(folder.id, chaveApi);
+      return children.map((child) => ({ child, parentPath: folder.path }));
+    }));
+    for (const item of results.flat()) {
+      const relPath = item.parentPath ? item.parentPath + "/" + item.child.name : item.child.name;
+      if (item.child.mimeType === "application/vnd.google-apps.folder") {
+        nextLevel.push({ id: item.child.id, path: relPath });
+      } else {
+        entries.push({
+          path: relPath,
+          url: "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(item.child.id) +
+            "?alt=media&key=" + encodeURIComponent(chaveApi),
+        });
+      }
+    }
+    level = nextLevel;
+  }
+  return entries;
+}
+
+function syncConfigUI(cfg) {
+  els.sourceSelect.value = cfg.fonte;
+  els.directoryInput.value = cfg.diretorio;
+  els.driveFolderInput.value = cfg.pastaId || "";
+  els.driveKeyInput.value = cfg.chaveApi || "";
+  els.driveFields.hidden = cfg.fonte !== "drive";
+  els.githubFields.hidden = cfg.fonte !== "github";
+  els.directoryName.textContent = cfg.fonte === "drive" ? "Google Drive" : cfg.diretorio;
+}
+
 async function loadLibrary() {
-  const directory = configuredDirectory();
-  state.directory = directory;
-  els.directoryName.textContent = directory;
-  els.directoryInput.value = directory;
-  els.libraryStats.textContent = "Carregando o diretório " + directory + "…";
+  const cfg = effectiveConfig();
+  state.source = cfg.fonte;
+  state.directory = cfg.fonte === "drive" ? "Google Drive" : cfg.diretorio;
+  syncConfigUI(cfg);
+  els.libraryStats.textContent = "Carregando a biblioteca…";
   els.tree.innerHTML = "";
   const loading = el("div", "empty-state");
   loading.appendChild(el("span", "empty-disc"));
   const p = el("p");
   p.appendChild(el("strong", "", "Carregando sua biblioteca…"));
   loading.appendChild(p);
-  loading.appendChild(el("p", "", "Lendo o diretório " + directory + " e montando gêneros, artistas e álbuns."));
+  loading.appendChild(el("p", "", cfg.fonte === "drive"
+    ? "Lendo a pasta do Google Drive e montando gêneros, artistas e álbuns."
+    : "Lendo o diretório " + cfg.diretorio + " e montando gêneros, artistas e álbuns."));
   els.tree.appendChild(loading);
 
   try {
-    let entries = await fetchManifest(directory);
-    if (!entries) entries = await fetchDirectoryTree(directory);
-    buildLibrary(directory, entries);
+    let entries;
+    if (cfg.fonte === "drive") {
+      entries = await fetchDriveTree(cfg.pastaId, cfg.chaveApi);
+      buildLibrary("", entries);
+    } else {
+      entries = await fetchManifest(cfg.diretorio);
+      if (!entries) entries = await fetchDirectoryTree(cfg.diretorio);
+      buildLibrary(cfg.diretorio, entries);
+    }
   } catch (err) {
-    els.libraryStats.textContent = "Não consegui carregar o diretório " + directory;
+    els.libraryStats.textContent = "Não consegui carregar a biblioteca";
     els.tree.innerHTML = "";
     const empty = el("div", "empty-state");
     empty.appendChild(el("span", "empty-disc"));
     const p1 = el("p");
-    p1.appendChild(el("strong", "", "Não consegui ler o diretório " + directory + "."));
+    p1.appendChild(el("strong", "", cfg.fonte === "drive"
+      ? "Falta configurar o Google Drive."
+      : "Não consegui ler o diretório " + cfg.diretorio + "."));
     empty.appendChild(p1);
-    empty.appendChild(el("p", "",
-      "Confira se a pasta existe no repositório e se o nome está certo na configuração do diretório. " +
-      "Detalhe: " + (err && err.message ? err.message : err)));
+    empty.appendChild(el("p", "", cfg.fonte === "drive"
+      ? "Compartilhe a pasta de músicas como pública no Drive, crie a chave de API restrita no Google Cloud e preencha os dois campos em “Fonte da biblioteca” acima — ou deixe os dois no config.js para o player abrir funcionando em qualquer aparelho. Detalhe: " +
+        (err && err.message ? err.message : err)
+      : "Confira se a pasta existe no repositório e se o nome está certo na configuração. Detalhe: " +
+        (err && err.message ? err.message : err)));
     const retry = el("button", "btn btn-small btn-primary", "Tentar de novo");
     retry.type = "button";
     retry.addEventListener("click", loadLibrary);
@@ -268,11 +374,20 @@ async function loadLibrary() {
 
 els.reload.addEventListener("click", loadLibrary);
 
+els.sourceSelect.addEventListener("change", () => {
+  els.driveFields.hidden = els.sourceSelect.value !== "drive";
+  els.githubFields.hidden = els.sourceSelect.value !== "github";
+});
+
 els.directoryForm.addEventListener("submit", (e) => {
   e.preventDefault();
-  const dir = els.directoryInput.value.trim().replace(/^\/+|\/+$/g, "");
-  if (!dir) return;
-  try { localStorage.setItem("player-diretorio", dir); } catch (_) { /* ignora */ }
+  const override = {
+    fonte: els.sourceSelect.value,
+    diretorio: els.directoryInput.value.trim().replace(/^\/+|\/+$/g, "") || "musicas",
+    pastaId: els.driveFolderInput.value.trim(),
+    chaveApi: els.driveKeyInput.value.trim(),
+  };
+  try { localStorage.setItem("player-fonte", JSON.stringify(override)); } catch (_) { /* ignora */ }
   loadLibrary();
 });
 
@@ -307,9 +422,9 @@ function parseTrackPath(relativePath) {
 }
 
 function buildLibrary(directory, entries) {
-  state.directory = directory;
-  const prefix = directory + "/";
-  const relative = (p) => (p.startsWith(prefix) ? p.slice(prefix.length) : p);
+  if (directory) state.directory = directory;
+  const prefix = directory ? directory + "/" : "";
+  const relative = (p) => (prefix && p.startsWith(prefix) ? p.slice(prefix.length) : p);
 
   // capas: melhor imagem de cada pasta de álbum
   const covers = new Map();
@@ -367,7 +482,7 @@ function buildLibrary(directory, entries) {
   els.libraryStats.textContent = state.tracks.length
     ? state.tracks.length + " músicas · " + albums + " álbuns · " +
       artists + " artistas · " + genres + (genres === 1 ? " gênero" : " gêneros")
-    : "Diretório " + directory + " ainda sem músicas";
+    : (state.source === "drive" ? "Pasta do Drive ainda sem músicas" : "Diretório " + directory + " ainda sem músicas");
 
   els.playAll.disabled = state.tracks.length === 0;
   renderTree();
@@ -424,13 +539,18 @@ function renderTree() {
   if (!state.tracks.length) {
     const empty = el("div", "empty-state");
     empty.appendChild(el("span", "empty-disc"));
-    const p1 = el("p"); p1.appendChild(el("strong", "", "O diretório " + state.directory + " ainda não tem músicas."));
+    const p1 = el("p"); p1.appendChild(el("strong", "", state.source === "drive" ? "A pasta do Drive ainda não tem músicas." : "O diretório " + state.directory + " ainda não tem músicas."));
     empty.appendChild(p1);
     const hint = el("p");
-    hint.appendChild(document.createTextNode("Envie suas músicas para o diretório "));
-    hint.appendChild(el("code", "", state.directory));
-    hint.appendChild(document.createTextNode(" do repositório, nesta estrutura: "));
-    hint.appendChild(el("code", "", state.directory + "/Gênero/Artista/Álbum/01 - Música.mp3"));
+    if (state.source === "drive") {
+      hint.appendChild(document.createTextNode("Coloque suas músicas na pasta pública do Drive, nesta estrutura: "));
+      hint.appendChild(el("code", "", "Gênero/Artista/Álbum/01 - Música.mp3"));
+    } else {
+      hint.appendChild(document.createTextNode("Envie suas músicas para o diretório "));
+      hint.appendChild(el("code", "", state.directory));
+      hint.appendChild(document.createTextNode(" do repositório, nesta estrutura: "));
+      hint.appendChild(el("code", "", state.directory + "/Gênero/Artista/Álbum/01 - Música.mp3"));
+    }
     hint.appendChild(document.createTextNode(". Ao recarregar, o player monta a biblioteca sozinho."));
     empty.appendChild(hint);
     els.tree.appendChild(empty);

@@ -7,14 +7,14 @@ O Player tem o **seu próprio diretório de músicas** e carrega esse diretório
 sozinho ao abrir. Não existe botão de "abrir pasta": a biblioteca já aparece
 montada, organizada por gênero, artista e álbum.
 
-## O diretório da biblioteca
+## A biblioteca no Google Drive (portátil)
 
-O diretório configurado é a pasta **`musicas/`** deste repositório
-(configurável no arquivo `config.js` ou dentro do próprio player, em
-"Diretório da biblioteca"). Dentro dele, a estrutura é:
+O player é portátil: abre funcionando de qualquer aparelho pelo link acima,
+sem instalar e sem configurar nada no aparelho. A biblioteca fica numa
+**pasta pública do Google Drive**, nesta estrutura:
 
 ```
-musicas/
+Pasta raiz (no Drive)
 └── Gênero/
     └── Artista/
         └── Álbum/
@@ -23,9 +23,27 @@ musicas/
             └── cover.jpg          (capa do álbum, opcional)
 ```
 
-Para colocar suas músicas: envie os arquivos para esse diretório no GitHub
-(pelo site, em **Add file → Upload files**, ou por commit), respeitando a
-estrutura acima. Ao recarregar o player, a biblioteca aparece atualizada.
+Para ligar o player ao Drive, uma única vez:
+
+1. No Google Drive, compartilhe a pasta raiz das músicas como
+   **"Qualquer pessoa com o link"** (somente leitura) e copie o link dela.
+2. No [Google Cloud Console](https://console.cloud.google.com/), crie ou
+   reaproveite um projeto e ative a **Google Drive API**.
+3. Em **APIs e serviços → Credenciais → Criar credenciais → Chave de API**.
+4. Restrinja a chave: em "Restrições de aplicativo", escolha **Sites** e
+   adicione `contagen23-oss.github.io/*`; em "Restrições de API", deixe
+   somente a **Google Drive API**.
+5. No arquivo `config.js` deste repositório, preencha `drive.pastaId`
+   (ID ou link da pasta) e `drive.chaveApi` (a chave criada).
+
+A chave restrita pode ficar no `config.js`: ela só funciona a partir do
+endereço do player e só para ler o Drive. Nunca coloque chave secreta de
+OAuth neste repositório.
+
+Alternativa: a fonte também pode ser o diretório `musicas/` deste
+repositório (`fonte: "github"` no `config.js`), com a mesma estrutura de
+pastas. Na interface, em "Fonte da biblioteca", dá para testar outra
+configuração só naquele aparelho.
 
 Detalhes:
 
@@ -34,10 +52,6 @@ Detalhes:
 - A capa do álbum é detectada automaticamente (`cover.jpg`, `folder.jpg`,
   `front.jpg`, `capa.jpg`… ou a primeira imagem da pasta do álbum). Sem capa,
   o Player gera uma arte colorida com a inicial do artista.
-- Como o player lê o diretório: primeiro procura um `biblioteca.json` dentro
-  dele (lista de caminhos, opcional); se não houver, lê a árvore de arquivos
-  do repositório pela API do GitHub. Nos dois casos, as músicas tocam direto
-  do diretório publicado.
 
 ## Recursos
 
@@ -71,7 +85,7 @@ Detalhes:
 | `index.html` | Estrutura da página                                |
 | `styles.css` | Visual (tema escuro, responsivo, barra inferior)   |
 | `app.js`     | Toda a lógica do player                            |
-| `config.js`  | Configuração do diretório da biblioteca            |
+| `config.js`  | Fonte da biblioteca: pasta do Drive + chave restrita |
 | `musicas/`   | Diretório da biblioteca (Gênero/Artista/Álbum)     |
 
 Sem dependências e sem etapa de build: é HTML, CSS e JavaScript puros,
