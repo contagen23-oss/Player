@@ -16,9 +16,13 @@ const els = {
   audio: $("audio"),
   libraryStats: $("libraryStats"),
   search: $("searchInput"),
-  openFolder: $("openFolderBtn"),
-  reopenFolder: $("reopenFolderBtn"),
-  folderInput: $("folderInput"),
+  reload: $("reloadBtn"),
+  directoryName: $("directoryName"),
+  directoryForm: $("directoryForm"),
+  directoryInput: $("directoryInput"),
+  playerBar: $("playerBar"),
+  expand: $("expandBtn"),
+  playerExtra: $("playerExtra"),
   tree: $("tree"),
   playAll: $("playAllBtn"),
   artwork: $("artwork"),
@@ -58,13 +62,12 @@ const els = {
   queueList: $("queueList"),
   shuffleQueue: $("shuffleQueueBtn"),
   clearQueue: $("clearQueueBtn"),
-  dropOverlay: $("dropOverlay"),
 };
 
 const collator = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
 
 const state = {
-  rootName: "",
+  directory: "",
   tracks: [],            // todas as músicas da biblioteca
   queue: [],             // fila atual (referências para tracks)
   queueIndex: -1,
@@ -74,8 +77,6 @@ const state = {
   shuffle: false,
   repeat: "off",         // off | all | one | album
   ab: { a: null, b: null },
-  objectUrl: null,
-  coverUrl: null,
   seeking: false,
   sleep: { mode: "off", endsAt: null, timer: null },
   baseVolume: 0.8,
@@ -143,154 +144,142 @@ function loadSettings() {
 }
 
 /* ============================================================
-   Leitura da pasta
+   Diretório da biblioteca
+   O player tem o seu diretório configurado (config.js) e
+   carrega esse diretório sozinho ao abrir. A lista de
+   arquivos vem, nesta ordem:
+   1. de um biblioteca.json dentro do diretório, se existir;
+   2. da árvore de arquivos do repositório (API do GitHub).
    ============================================================ */
 
-async function collectFromDirectoryHandle(dirHandle, prefix, out) {
-  for await (const entry of dirHandle.values()) {
-    const path = prefix ? prefix + "/" + entry.name : entry.name;
-    if (entry.kind === "directory") {
-      await collectFromDirectoryHandle(entry, path, out);
-    } else if (entry.kind === "file") {
-      out.push({ getFile: () => entry.getFile(), path });
-    }
-  }
+const CONFIG = window.PLAYER_CONFIG || {};
+
+function configuredDirectory() {
+  let dir = "";
+  try { dir = localStorage.getItem("player-diretorio") || ""; } catch (_) { /* ignora */ }
+  if (!dir) dir = CONFIG.diretorio || "musicas";
+  return dir.replace(/^\/+|\/+$/g, "") || "musicas";
 }
 
-async function openFolder() {
-  if (window.showDirectoryPicker) {
-    try {
-      const handle = await window.showDirectoryPicker({ id: "player-biblioteca", mode: "read" });
-      await loadFromHandle(handle);
-      saveRootHandle(handle);
-      return;
-    } catch (err) {
-      if (err && err.name === "AbortError") return; // usuário cancelou
-      // se o seletor moderno falhar, cai para o input de pasta
-    }
+function repositoryInfo() {
+  // No GitHub Pages dá para deduzir dono/repositório do endereço;
+  // fora dele, usa o que estiver no config.js.
+  const host = window.location.hostname || "";
+  if (host.endsWith(".github.io")) {
+    const owner = host.replace(/\.github\.io$/, "");
+    const repo = window.location.pathname.split("/").filter(Boolean)[0] || "";
+    if (owner && repo) return { owner, repo, branch: CONFIG.branch || "main" };
   }
-  els.folderInput.click();
+  const parts = String(CONFIG.repositorio || "").split("/");
+  return { owner: parts[0] || "", repo: parts[1] || "", branch: CONFIG.branch || "main" };
 }
 
-async function loadFromHandle(handle) {
-  setLoading(handle.name);
-  const entries = [];
-  await collectFromDirectoryHandle(handle, handle.name, entries);
-  const files = [];
-  for (const e of entries) {
-    const ext = extOf(e.path);
-    if (AUDIO_EXTS.has(ext) || IMAGE_EXTS.has(ext)) {
-      files.push({ file: await e.getFile(), path: e.path });
-    }
-  }
-  buildLibrary(handle.name, files);
+function encodePath(p) {
+  return p.split("/").map(encodeURIComponent).join("/");
 }
 
-function setLoading(rootName) {
-  els.libraryStats.textContent = "Lendo a pasta " + rootName + "…";
+function fileUrl(repoPath) {
+  const { owner, repo, branch } = repositoryInfo();
+  const host = window.location.hostname || "";
+  if (host.endsWith(".github.io") && repo) {
+    return window.location.origin + "/" + repo + "/" + encodePath(repoPath);
+  }
+  if (owner && repo) {
+    return "https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + branch + "/" + encodePath(repoPath);
+  }
+  return encodePath(repoPath);
 }
 
-els.openFolder.addEventListener("click", openFolder);
-
-els.folderInput.addEventListener("change", () => {
-  const list = Array.from(els.folderInput.files || []);
-  if (!list.length) return;
-  const firstPath = list[0].webkitRelativePath || list[0].name;
-  const rootName = firstPath.split("/")[0] || "Biblioteca";
-  setLoading(rootName);
-  const files = list
-    .filter((f) => AUDIO_EXTS.has(extOf(f.name)) || IMAGE_EXTS.has(extOf(f.name)))
-    .map((f) => ({ file: f, path: f.webkitRelativePath || f.name }));
-  buildLibrary(rootName, files);
-  els.folderInput.value = "";
-});
-
-/* arrastar e soltar a pasta */
-let dragDepth = 0;
-window.addEventListener("dragenter", (e) => {
-  e.preventDefault();
-  dragDepth++;
-  els.dropOverlay.hidden = false;
-});
-window.addEventListener("dragleave", () => {
-  dragDepth = Math.max(0, dragDepth - 1);
-  if (dragDepth === 0) els.dropOverlay.hidden = true;
-});
-window.addEventListener("dragover", (e) => e.preventDefault());
-window.addEventListener("drop", async (e) => {
-  e.preventDefault();
-  dragDepth = 0;
-  els.dropOverlay.hidden = true;
-  const items = Array.from(e.dataTransfer.items || []);
-  for (const item of items) {
-    if (item.getAsFileSystemHandle) {
-      const handle = await item.getAsFileSystemHandle();
-      if (handle && handle.kind === "directory") {
-        await loadFromHandle(handle);
-        saveRootHandle(handle);
-        return;
-      }
-    }
-  }
-  // alternativa: arquivos soltos
-  const list = Array.from(e.dataTransfer.files || []);
-  if (list.length) {
-    const files = list
-      .filter((f) => AUDIO_EXTS.has(extOf(f.name)) || IMAGE_EXTS.has(extOf(f.name)))
-      .map((f) => ({ file: f, path: f.webkitRelativePath || f.name }));
-    buildLibrary("Arquivos soltos", files);
-  }
-});
-
-/* lembrar a última pasta (File System Access API) */
-function idb() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open("player-db", 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("handles");
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function saveRootHandle(handle) {
+async function fetchManifest(directory) {
   try {
-    const db = await idb();
-    db.transaction("handles", "readwrite").objectStore("handles").put(handle, "root");
-    els.reopenFolder.hidden = false;
-  } catch (_) { /* sem suporte: tudo bem */ }
+    const res = await fetch(encodePath(directory) + "/biblioteca.json", { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const list = Array.isArray(data) ? data : (data.musicas || data.arquivos || []);
+    if (!Array.isArray(list) || !list.length) return null;
+    return list
+      .map((item) => (typeof item === "string" ? item : item && item.path))
+      .filter(Boolean)
+      .map((p) => {
+        const clean = p.replace(/^\/+/, "");
+        const repoPath = clean.startsWith(directory + "/") ? clean : directory + "/" + clean;
+        return { path: repoPath, url: fileUrl(repoPath) };
+      });
+  } catch (_) {
+    return null;
+  }
 }
 
-async function restoreRootHandleButton() {
-  if (!window.showDirectoryPicker) return;
-  try {
-    const db = await idb();
-    const handle = await new Promise((resolve) => {
-      const req = db.transaction("handles").objectStore("handles").get("root");
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    });
-    if (handle) {
-      els.reopenFolder.hidden = false;
-      els.reopenFolder.textContent = "Reabrir pasta " + handle.name;
-      els.reopenFolder.onclick = async () => {
-        const perm = await handle.requestPermission({ mode: "read" });
-        if (perm === "granted") loadFromHandle(handle);
-      };
-    }
-  } catch (_) { /* ignora */ }
+async function fetchDirectoryTree(directory) {
+  const { owner, repo, branch } = repositoryInfo();
+  if (!owner || !repo) throw new Error("repositório não configurado");
+  const api = "https://api.github.com/repos/" + owner + "/" + repo +
+    "/git/trees/" + encodeURIComponent(branch) + "?recursive=1";
+  const res = await fetch(api, { headers: { Accept: "application/vnd.github+json" } });
+  if (!res.ok) throw new Error("GitHub respondeu " + res.status);
+  const data = await res.json();
+  const prefix = directory + "/";
+  return (data.tree || [])
+    .filter((node) => node.type === "blob" && node.path.startsWith(prefix))
+    .map((node) => ({ path: node.path, url: fileUrl(node.path) }));
 }
+
+async function loadLibrary() {
+  const directory = configuredDirectory();
+  state.directory = directory;
+  els.directoryName.textContent = directory;
+  els.directoryInput.value = directory;
+  els.libraryStats.textContent = "Carregando o diretório " + directory + "…";
+  els.tree.innerHTML = "";
+  const loading = el("div", "empty-state");
+  loading.appendChild(el("span", "empty-disc"));
+  const p = el("p");
+  p.appendChild(el("strong", "", "Carregando sua biblioteca…"));
+  loading.appendChild(p);
+  loading.appendChild(el("p", "", "Lendo o diretório " + directory + " e montando gêneros, artistas e álbuns."));
+  els.tree.appendChild(loading);
+
+  try {
+    let entries = await fetchManifest(directory);
+    if (!entries) entries = await fetchDirectoryTree(directory);
+    buildLibrary(directory, entries);
+  } catch (err) {
+    els.libraryStats.textContent = "Não consegui carregar o diretório " + directory;
+    els.tree.innerHTML = "";
+    const empty = el("div", "empty-state");
+    empty.appendChild(el("span", "empty-disc"));
+    const p1 = el("p");
+    p1.appendChild(el("strong", "", "Não consegui ler o diretório " + directory + "."));
+    empty.appendChild(p1);
+    empty.appendChild(el("p", "",
+      "Confira se a pasta existe no repositório e se o nome está certo na configuração do diretório. " +
+      "Detalhe: " + (err && err.message ? err.message : err)));
+    const retry = el("button", "btn btn-small btn-primary", "Tentar de novo");
+    retry.type = "button";
+    retry.addEventListener("click", loadLibrary);
+    empty.appendChild(retry);
+    els.tree.appendChild(empty);
+  }
+}
+
+els.reload.addEventListener("click", loadLibrary);
+
+els.directoryForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const dir = els.directoryInput.value.trim().replace(/^\/+|\/+$/g, "");
+  if (!dir) return;
+  try { localStorage.setItem("player-diretorio", dir); } catch (_) { /* ignora */ }
+  loadLibrary();
+});
 
 /* ============================================================
    Montagem da biblioteca: Gênero → Artista → Álbum → Músicas
    ============================================================ */
 
-function parseTrackPath(path) {
-  const parts = path.split("/").filter(Boolean);
-  const fileName = parts.pop() || path;
-  // parts[0] é a pasta raiz quando há estrutura; o resto é gênero/artista/álbum
-  const dirs = parts.length > 1 || (parts.length === 1 && state.rootName && parts[0] === state.rootName)
-    ? parts.slice(1)
-    : parts;
+function parseTrackPath(relativePath) {
+  const parts = relativePath.split("/").filter(Boolean);
+  const fileName = parts.pop() || relativePath;
+  const dirs = parts; // gênero / artista / álbum (dentro do diretório)
 
   let genre = "Sem gênero", artist = "Artista desconhecido", album = "Álbum desconhecido";
   if (dirs.length >= 3) {
@@ -310,41 +299,45 @@ function parseTrackPath(path) {
   const trackNo = numMatch ? parseInt(numMatch[1], 10) : null;
   const title = (numMatch ? numMatch[2] : base).trim() || base;
 
-  return { genre, artist, album, title, trackNo, dirPath: parts.join("/") };
+  return { genre, artist, album, title, trackNo, dirPath: dirs.join("/") };
 }
 
-function buildLibrary(rootName, files) {
-  state.rootName = rootName;
+function buildLibrary(directory, entries) {
+  state.directory = directory;
+  const prefix = directory + "/";
+  const relative = (p) => (p.startsWith(prefix) ? p.slice(prefix.length) : p);
 
   // capas: melhor imagem de cada pasta de álbum
   const covers = new Map();
-  for (const { file, path } of files) {
-    if (!IMAGE_EXTS.has(extOf(file.name))) continue;
-    const dir = path.split("/").slice(0, -1).join("/");
-    const name = file.name.replace(/\.[^.]+$/, "").toLowerCase();
-    const score = COVER_NAMES.indexOf(name);
+  for (const entry of entries) {
+    const name = entry.path.split("/").pop() || "";
+    if (!IMAGE_EXTS.has(extOf(name))) continue;
+    const rel = relative(entry.path);
+    const dir = rel.split("/").slice(0, -1).join("/");
+    const baseName = name.replace(/\.[^.]+$/, "").toLowerCase();
+    const score = COVER_NAMES.indexOf(baseName);
     const current = covers.get(dir);
     if (!current || (score >= 0 && (current.score < 0 || score < current.score))) {
-      covers.set(dir, { file, score });
+      covers.set(dir, { url: entry.url, score });
     }
   }
 
   let id = 0;
-  state.tracks = files
-    .filter(({ file }) => AUDIO_EXTS.has(extOf(file.name)))
-    .map(({ file, path }) => {
-      const meta = parseTrackPath(path);
+  state.tracks = entries
+    .filter((entry) => AUDIO_EXTS.has(extOf(entry.path)))
+    .map((entry) => {
+      const meta = parseTrackPath(relative(entry.path));
       const cover = covers.get(meta.dirPath);
       return {
         id: id++,
-        file,
-        path,
+        url: entry.url,
+        path: entry.path,
         genre: meta.genre,
         artist: meta.artist,
         album: meta.album,
         title: meta.title,
         trackNo: meta.trackNo,
-        coverFile: cover ? cover.file : null,
+        coverUrl: cover ? cover.url : null,
       };
     })
     .sort((a, b) =>
@@ -359,6 +352,8 @@ function buildLibrary(rootName, files) {
   state.current = null;
   state.history = [];
   state.visited.clear();
+  els.audio.pause();
+  els.audio.removeAttribute("src");
   stopPlaybackUI();
 
   const albums = new Set(state.tracks.map((t) => t.genre + "|" + t.artist + "|" + t.album)).size;
@@ -366,9 +361,9 @@ function buildLibrary(rootName, files) {
   const genres = new Set(state.tracks.map((t) => t.genre)).size;
 
   els.libraryStats.textContent = state.tracks.length
-    ? rootName + " · " + state.tracks.length + " músicas · " + albums + " álbuns · " +
+    ? state.tracks.length + " músicas · " + albums + " álbuns · " +
       artists + " artistas · " + genres + (genres === 1 ? " gênero" : " gêneros")
-    : rootName + " · nenhuma música encontrada nessa pasta";
+    : "Diretório " + directory + " ainda sem músicas";
 
   els.playAll.disabled = state.tracks.length === 0;
   renderTree();
@@ -425,9 +420,15 @@ function renderTree() {
   if (!state.tracks.length) {
     const empty = el("div", "empty-state");
     empty.appendChild(el("span", "empty-disc"));
-    const p1 = el("p"); p1.appendChild(el("strong", "", "Nenhuma música por aqui ainda."));
+    const p1 = el("p"); p1.appendChild(el("strong", "", "O diretório " + state.directory + " ainda não tem músicas."));
     empty.appendChild(p1);
-    empty.appendChild(el("p", "", "Abra a pasta raiz da sua biblioteca. O Player espera: Gênero → Artista → Álbum → Músicas."));
+    const hint = el("p");
+    hint.appendChild(document.createTextNode("Envie suas músicas para o diretório "));
+    hint.appendChild(el("code", "", state.directory));
+    hint.appendChild(document.createTextNode(" do repositório, nesta estrutura: "));
+    hint.appendChild(el("code", "", state.directory + "/Gênero/Artista/Álbum/01 - Música.mp3"));
+    hint.appendChild(document.createTextNode(". Ao recarregar, o player monta a biblioteca sozinho."));
+    empty.appendChild(hint);
     els.tree.appendChild(empty);
     return;
   }
@@ -581,9 +582,7 @@ function playAt(index, options = {}) {
   state.visited.add(track.id);
   clearAB(false);
 
-  if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
-  state.objectUrl = URL.createObjectURL(track.file);
-  els.audio.src = state.objectUrl;
+  els.audio.src = track.url;
   els.audio.playbackRate = parseFloat(els.speed.value) || 1;
   applyVolume();
 
@@ -604,10 +603,8 @@ function updateNowPlaying(track) {
   els.trackAlbum.textContent = track.album;
   document.title = "♪ " + track.title + " — " + track.artist + " · Player";
 
-  if (state.coverUrl) { URL.revokeObjectURL(state.coverUrl); state.coverUrl = null; }
-  if (track.coverFile) {
-    state.coverUrl = URL.createObjectURL(track.coverFile);
-    els.artwork.src = state.coverUrl;
+  if (track.coverUrl) {
+    els.artwork.src = track.coverUrl;
     els.artwork.hidden = false;
     els.artworkFallback.hidden = true;
   } else {
@@ -626,7 +623,7 @@ function updateNowPlaying(track) {
       title: track.title,
       artist: track.artist,
       album: track.album,
-      artwork: state.coverUrl ? [{ src: state.coverUrl }] : [],
+      artwork: track.coverUrl ? [{ src: track.coverUrl }] : [],
     });
   }
 }
@@ -634,9 +631,7 @@ function updateNowPlaying(track) {
 function stopPlaybackUI() {
   els.trackGenre.textContent = "Pronto para tocar";
   els.trackTitle.textContent = "Nenhuma música selecionada";
-  els.trackArtist.textContent = state.tracks.length
-    ? "Escolha uma música na biblioteca"
-    : "Abra sua pasta de músicas para começar";
+  els.trackArtist.textContent = "Escolha uma música na biblioteca";
   els.trackAlbum.textContent = "";
   document.title = "Player — seu player de áudio";
   els.progress.value = "0";
@@ -669,7 +664,7 @@ function togglePlay() {
   if (!state.current) {
     if (state.queue.length) playAt(0);
     else if (state.tracks.length) setQueue(state.tracks, 0);
-    else openFolder();
+    else loadLibrary();
     return;
   }
   if (els.audio.paused) {
@@ -1117,6 +1112,12 @@ if ("mediaSession" in navigator) {
 
 /* ---------------- início ---------------- */
 
+els.expand.addEventListener("click", () => {
+  const expanded = els.playerBar.classList.toggle("expanded");
+  els.playerExtra.hidden = !expanded;
+  els.expand.setAttribute("aria-expanded", String(expanded));
+});
+
 loadSettings();
-restoreRootHandleButton();
 updatePlayIcon();
+loadLibrary();

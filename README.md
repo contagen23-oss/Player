@@ -1,21 +1,20 @@
 # Player
 
-Player de áudio completo que roda no navegador e lê sua biblioteca direto da
-estrutura de pastas do seu computador. Nenhuma música é enviada para servidor
-algum — tudo acontece localmente.
+Aplicativo web de áudio, feito para usar no celular pelo navegador:
+**https://contagen23-oss.github.io/Player/**
 
-## Como usar
+O Player tem o **seu próprio diretório de músicas** e carrega esse diretório
+sozinho ao abrir. Não existe botão de "abrir pasta": a biblioteca já aparece
+montada, organizada por gênero, artista e álbum.
 
-1. Abra o `index.html` no navegador (Chrome ou Edge recomendados) — ou acesse
-   a versão publicada no GitHub Pages, se ativada.
-2. Clique em **Abrir pasta de músicas** e escolha a **pasta raiz** da sua
-   biblioteca (também dá para arrastar a pasta para a janela).
-3. Pronto: a biblioteca aparece organizada e é só clicar para tocar.
+## O diretório da biblioteca
 
-## Estrutura de pastas esperada
+O diretório configurado é a pasta **`musicas/`** deste repositório
+(configurável no arquivo `config.js` ou dentro do próprio player, em
+"Diretório da biblioteca"). Dentro dele, a estrutura é:
 
 ```
-Pasta raiz/
+musicas/
 └── Gênero/
     └── Artista/
         └── Álbum/
@@ -24,19 +23,27 @@ Pasta raiz/
             └── cover.jpg          (capa do álbum, opcional)
 ```
 
+Para colocar suas músicas: envie os arquivos para esse diretório no GitHub
+(pelo site, em **Add file → Upload files**, ou por commit), respeitando a
+estrutura acima. Ao recarregar o player, a biblioteca aparece atualizada.
+
+Detalhes:
+
 - Formatos aceitos: MP3, WAV, OGG, M4A, AAC, FLAC, Opus, WebM e outros que o
   navegador saiba tocar.
 - A capa do álbum é detectada automaticamente (`cover.jpg`, `folder.jpg`,
   `front.jpg`, `capa.jpg`… ou a primeira imagem da pasta do álbum). Sem capa,
   o Player gera uma arte colorida com a inicial do artista.
-- Estruturas mais rasas também funcionam (Artista → Álbum → Músicas, ou
-  músicas soltas), só ficam agrupadas de forma mais simples.
+- Como o player lê o diretório: primeiro procura um `biblioteca.json` dentro
+  dele (lista de caminhos, opcional); se não houver, lê a árvore de arquivos
+  do repositório pela API do GitHub. Nos dois casos, as músicas tocam direto
+  do diretório publicado.
 
 ## Recursos
 
-- **Biblioteca por gênero → artista → álbum**, com busca por música, artista,
-  álbum ou gênero, e botão de tocar em cada nível (gênero inteiro, artista
-  inteiro ou álbum inteiro).
+- **Biblioteca por gênero → artista → álbum**, carregada automaticamente do
+  diretório configurado, com busca e botão de tocar em cada nível (gênero
+  inteiro, artista inteiro ou álbum inteiro).
 - **Controles básicos**: tocar/pausar, faixa anterior/próxima, voltar/avançar
   10 segundos, barra de progresso, volume e mudo, velocidade de reprodução
   (0,5× a 2×), fila de reprodução editável (remover itens, embaralhar,
@@ -52,26 +59,20 @@ Pasta raiz/
   90 ou 120 minutos, em um tempo personalizado, no fim da faixa atual ou no
   fim do álbum — com contagem regressiva na tela e fade-out suave nos últimos
   15 segundos.
-- **Extras**: visualizador de áudio, capa do álbum, atalhos de teclado
-  (Espaço, setas, N, P, S, R, M), controles de mídia do sistema operacional
-  (teclas de mídia e tela de bloqueio), preferências salvas (volume,
-  aleatório, repetição, velocidade) e botão para reabrir a última pasta
-  usada.
+- **Extras**: barra de player fixa embaixo (como aplicativo de celular),
+  visualizador de áudio, capa do álbum, atalhos de teclado, controles de
+  mídia do sistema e preferências salvas (volume, aleatório, repetição,
+  velocidade e diretório).
 
 ## Arquivos
 
-| Arquivo      | O que é                                   |
-|--------------|-------------------------------------------|
-| `index.html` | Estrutura da página                       |
-| `styles.css` | Visual (tema escuro, responsivo)          |
-| `app.js`     | Toda a lógica do player                   |
+| Arquivo      | O que é                                            |
+|--------------|----------------------------------------------------|
+| `index.html` | Estrutura da página                                |
+| `styles.css` | Visual (tema escuro, responsivo, barra inferior)   |
+| `app.js`     | Toda a lógica do player                            |
+| `config.js`  | Configuração do diretório da biblioteca            |
+| `musicas/`   | Diretório da biblioteca (Gênero/Artista/Álbum)     |
 
-Sem dependências e sem etapa de build: é HTML, CSS e JavaScript puros.
-
-## Observações
-
-- A leitura de pastas usa a File System Access API quando disponível
-  (Chrome/Edge no computador). Em outros navegadores, o Player usa o seletor
-  de pasta tradicional.
-- Como os arquivos são lidos localmente, o Player funciona offline depois de
-  carregado.
+Sem dependências e sem etapa de build: é HTML, CSS e JavaScript puros,
+publicado no GitHub Pages a partir da branch `main`.

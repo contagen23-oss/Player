@@ -2,9 +2,10 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Player — seu player de áudio</title>
-<meta name="description" content="Player de áudio que lê sua biblioteca organizada por gênero, artista e álbum, com repetição A-B, todos os modos de repetição e timer de desligamento automático.">
+<meta name="description" content="Aplicativo web de áudio que carrega sua biblioteca do diretório configurado, organizada por gênero, artista e álbum, com repetição A-B, todos os modos de repetição e timer de desligamento automático.">
+<meta name="theme-color" content="#0c0c12">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23121218'/%3E%3Ccircle cx='50' cy='50' r='18' fill='%23ff5c7a'/%3E%3Ccircle cx='50' cy='50' r='5' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -15,7 +16,7 @@
     <span class="brand-disc" aria-hidden="true"></span>
     <div>
       <h1>Player</h1>
-      <p id="libraryStats">Nenhuma pasta carregada</p>
+      <p id="libraryStats">Carregando a biblioteca…</p>
     </div>
   </div>
 
@@ -23,62 +24,86 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 0 4.6 13.5l4.7 4.7 1.4-1.4-4.7-4.7A7.5 7.5 0 0 0 10.5 3Zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z"/></svg>
     <input id="searchInput" type="search" placeholder="Buscar música, artista, álbum ou gênero…" autocomplete="off">
   </div>
-
-  <div class="topbar-actions">
-    <button id="reopenFolderBtn" class="btn btn-ghost" type="button" hidden>Reabrir última pasta</button>
-    <button id="openFolderBtn" class="btn btn-primary" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5Zm2 2v10h14V7h-8.6l-2-2H5Z"/></svg>
-      Abrir pasta de músicas
-    </button>
-  </div>
 </header>
 
 <main class="layout">
-  <!-- Biblioteca -->
-  <aside class="library panel">
+  <!-- Biblioteca: carregada automaticamente do diretório configurado -->
+  <section class="library panel">
     <div class="panel-head">
       <h2>Biblioteca</h2>
-      <button id="playAllBtn" class="btn btn-small" type="button" disabled>Tocar tudo</button>
+      <div class="library-actions">
+        <button id="reloadBtn" class="btn btn-small btn-ghost" type="button" title="Recarregar o diretório">↻ Atualizar</button>
+        <button id="playAllBtn" class="btn btn-small" type="button" disabled>Tocar tudo</button>
+      </div>
     </div>
-    <p class="library-hint">Estrutura esperada: <strong>Pasta raiz → Gênero → Artista → Álbum → Músicas</strong></p>
+
+    <details class="directory-config">
+      <summary>Diretório da biblioteca: <strong id="directoryName">musicas</strong></summary>
+      <form id="directoryForm">
+        <label for="directoryInput">Pasta raiz dentro do repositório</label>
+        <div class="directory-row">
+          <input id="directoryInput" type="text" value="musicas" autocomplete="off" spellcheck="false">
+          <button class="btn btn-small btn-primary" type="submit">Carregar diretório</button>
+        </div>
+        <p>Estrutura esperada: <strong>Diretório → Gênero → Artista → Álbum → Músicas</strong>. O player carrega esse diretório sozinho ao abrir — não é preciso abrir pasta nenhuma.</p>
+      </form>
+    </details>
+
     <div id="tree" class="tree">
       <div class="empty-state">
         <span class="empty-disc" aria-hidden="true"></span>
-        <p><strong>Sua biblioteca aparece aqui.</strong></p>
-        <p>Clique em “Abrir pasta de músicas” e escolha a pasta raiz. O Player organiza tudo por gênero, artista e álbum, direto da estrutura de pastas — nada sai do seu computador.</p>
+        <p><strong>Carregando sua biblioteca…</strong></p>
       </div>
     </div>
-  </aside>
+  </section>
 
-  <!-- Tocando agora + fila -->
-  <section class="stage">
-    <div class="now-playing panel">
+  <!-- Fila -->
+  <section class="queue panel">
+    <div class="panel-head">
+      <h2>Fila de reprodução</h2>
+      <div class="queue-actions">
+        <button id="shuffleQueueBtn" class="btn btn-small btn-ghost" type="button">Embaralhar</button>
+        <button id="clearQueueBtn" class="btn btn-small btn-ghost" type="button">Limpar</button>
+      </div>
+    </div>
+    <ol id="queueList" class="queue-list">
+      <li class="queue-empty">Nada na fila ainda. Toque numa música, num álbum, num artista ou num gênero para montar a fila.</li>
+    </ol>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Atalhos: <kbd>Espaço</kbd> tocar/pausar · <kbd>←</kbd><kbd>→</kbd> voltar/avançar 10s · <kbd>N</kbd> próxima · <kbd>P</kbd> anterior · <kbd>S</kbd> aleatório · <kbd>R</kbd> repetição · <kbd>M</kbd> mudo</p>
+</footer>
+
+<!-- Barra do player (fixa embaixo, como aplicativo de celular) -->
+<div id="playerBar" class="player-bar">
+  <div class="player-inner">
+    <div class="progress-area">
+      <span id="currentTime" class="time">0:00</span>
+      <div class="progress-wrap">
+        <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="Posição da música">
+        <span id="markerA" class="ab-marker marker-a" hidden>A</span>
+        <span id="markerB" class="ab-marker marker-b" hidden>B</span>
+        <span id="abRange" class="ab-range" hidden></span>
+      </div>
+      <span id="duration" class="time">0:00</span>
+    </div>
+
+    <div class="player-main">
       <div class="artwork-wrap">
         <img id="artwork" alt="Capa do álbum" hidden>
         <div id="artworkFallback" class="artwork-fallback" aria-hidden="true">
           <span id="artworkInitial">♪</span>
         </div>
-        <canvas id="visualizer" width="640" height="120" aria-hidden="true"></canvas>
       </div>
 
       <div class="track-meta">
         <p id="trackGenre" class="track-genre">Pronto para tocar</p>
         <h2 id="trackTitle">Nenhuma música selecionada</h2>
-        <p id="trackArtist" class="track-artist">Abra sua pasta de músicas para começar</p>
+        <p id="trackArtist" class="track-artist">Escolha uma música na biblioteca</p>
         <p id="trackAlbum" class="track-album"></p>
       </div>
-
-      <div class="progress-area">
-        <span id="currentTime" class="time">0:00</span>
-        <div class="progress-wrap">
-          <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="Posição da música">
-          <span id="markerA" class="ab-marker marker-a" hidden>A</span>
-          <span id="markerB" class="ab-marker marker-b" hidden>B</span>
-          <span id="abRange" class="ab-range" hidden></span>
-        </div>
-        <span id="duration" class="time">0:00</span>
-      </div>
-      <p id="abStatus" class="ab-status" aria-live="polite"></p>
 
       <div class="controls">
         <button id="shuffleBtn" class="icon-btn toggle" type="button" title="Ordem aleatória (S)" aria-pressed="false">
@@ -86,20 +111,20 @@
           <span class="btn-label">Aleatório</span>
         </button>
 
-        <button id="prevBtn" class="icon-btn" type="button" title="Faixa anterior (P)">
+        <button id="prevBtn" class="icon-btn" type="button" title="Faixa anterior (P)" aria-label="Faixa anterior">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6V5Zm13 1.5v11L9.5 12 19 6.5Z"/></svg>
         </button>
-        <button id="backBtn" class="icon-btn" type="button" title="Voltar 10 segundos (←)">
+        <button id="backBtn" class="icon-btn hide-small" type="button" title="Voltar 10 segundos (←)" aria-label="Voltar 10 segundos">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L6 7l6 6V9a5 5 0 1 1-5 5H5a7 7 0 1 0 7-9Z"/><text x="12" y="19" text-anchor="middle" font-size="6.5" font-weight="700">10</text></svg>
         </button>
         <button id="playBtn" class="play-btn" type="button" title="Tocar / pausar (Espaço)" aria-label="Tocar ou pausar">
           <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7L8 5Z"/></svg>
           <svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h4v14H7V5Zm6 0h4v14h-4V5Z"/></svg>
         </button>
-        <button id="forwardBtn" class="icon-btn" type="button" title="Avançar 10 segundos (→)">
+        <button id="forwardBtn" class="icon-btn hide-small" type="button" title="Avançar 10 segundos (→)" aria-label="Avançar 10 segundos">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1l6 6-6 6V9a5 5 0 1 0 5 5h2a7 7 0 1 1-7-9Z"/><text x="12" y="19" text-anchor="middle" font-size="6.5" font-weight="700">10</text></svg>
         </button>
-        <button id="nextBtn" class="icon-btn" type="button" title="Próxima faixa (N)">
+        <button id="nextBtn" class="icon-btn" type="button" title="Próxima faixa (N)" aria-label="Próxima faixa">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2V5ZM5 6.5v11L14.5 12 5 6.5Z"/></svg>
         </button>
 
@@ -108,7 +133,17 @@
           <span id="repeatBadge" class="repeat-badge" hidden></span>
           <span id="repeatLabel" class="btn-label">Repetir: desligado</span>
         </button>
+
+        <button id="expandBtn" class="icon-btn" type="button" title="Mais opções: repetição A–B, timer, velocidade e volume" aria-expanded="false" aria-label="Mais opções do player">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8l6 6-1.4 1.4L12 10.8l-4.6 4.6L6 14l6-6Z"/></svg>
+        </button>
       </div>
+    </div>
+
+    <p id="abStatus" class="ab-status" aria-live="polite"></p>
+
+    <div id="playerExtra" class="player-extra" hidden>
+      <canvas id="visualizer" width="720" height="90" aria-hidden="true"></canvas>
 
       <div class="secondary-controls">
         <div class="control-group ab-group" role="group" aria-label="Repetição A-B">
@@ -158,38 +193,12 @@
         </div>
       </div>
     </div>
-
-    <div class="queue panel">
-      <div class="panel-head">
-        <h2>Fila de reprodução</h2>
-        <div class="queue-actions">
-          <button id="shuffleQueueBtn" class="btn btn-small btn-ghost" type="button">Embaralhar fila</button>
-          <button id="clearQueueBtn" class="btn btn-small btn-ghost" type="button">Limpar fila</button>
-        </div>
-      </div>
-      <ol id="queueList" class="queue-list">
-        <li class="queue-empty">Nada na fila ainda. Clique numa música, num álbum, num artista ou num gênero para montar a fila.</li>
-      </ol>
-    </div>
-  </section>
-</main>
-
-<footer class="footer">
-  <p>Atalhos: <kbd>Espaço</kbd> tocar/pausar · <kbd>←</kbd><kbd>→</kbd> voltar/avançar 10s · <kbd>N</kbd> próxima · <kbd>P</kbd> anterior · <kbd>S</kbd> aleatório · <kbd>R</kbd> repetição · <kbd>M</kbd> mudo</p>
-  <p>Suas músicas são lidas direto do seu computador e nunca são enviadas para nenhum servidor.</p>
-</footer>
-
-<div id="dropOverlay" class="drop-overlay" hidden>
-  <div class="drop-card">
-    <span class="empty-disc" aria-hidden="true"></span>
-    <p><strong>Solte a pasta aqui</strong></p>
-    <p>para carregar sua biblioteca</p>
   </div>
 </div>
 
-<input id="folderInput" type="file" webkitdirectory directory multiple hidden>
-<audio id="audio" preload="metadata"></audio>
+<audio id="audio" preload="metadata" crossorigin="anonymous"></audio>
 
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,15 @@
+Este é o diretório da biblioteca do Player.
+
+Envie suas músicas para cá seguindo a estrutura:
+
+  musicas/
+  └── Gênero/
+      └── Artista/
+          └── Álbum/
+              ├── 01 - Primeira música.mp3
+              ├── 02 - Segunda música.mp3
+              └── cover.jpg   (capa do álbum, opcional)
+
+O player carrega este diretório sozinho ao abrir e monta a
+biblioteca por gênero, artista e álbum. Não é preciso abrir
+pasta nenhuma no aplicativo.
