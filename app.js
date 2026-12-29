@@ -26,6 +26,7 @@ const els = {
   driveFolderInput: $("driveFolderInput"),
   driveKeyInput: $("driveKeyInput"),
   resetSourceBtn: $("resetSourceBtn"),
+  directoryConfig: $("directoryConfig"),
   playerBar: $("playerBar"),
   expand: $("expandBtn"),
   playerExtra: $("playerExtra"),
@@ -322,6 +323,13 @@ function syncConfigUI(cfg) {
   els.driveFields.hidden = cfg.fonte !== "drive";
   els.githubFields.hidden = cfg.fonte !== "github";
   els.directoryName.textContent = cfg.fonte === "drive" ? "Google Drive" : cfg.diretorio;
+  const official = CONFIG.drive || {};
+  const officialReady = (CONFIG.fonte || "drive") === "drive" && official.pastaId && official.chaveApi;
+  const hasLocalTest = Object.keys(localOverride()).length > 0;
+  // Depois que a configuração oficial estiver completa, os campos de teste
+  // somem da interface. Se houver um teste local, eles continuam visíveis
+  // para a pessoa poder voltar à configuração oficial.
+  els.directoryConfig.hidden = Boolean(officialReady && !hasLocalTest);
 }
 
 async function loadLibrary() {
@@ -352,6 +360,7 @@ async function loadLibrary() {
       buildLibrary(cfg.diretorio, entries);
     }
   } catch (err) {
+    els.directoryConfig.hidden = false;
     els.libraryStats.textContent = "Não consegui carregar a biblioteca";
     els.tree.innerHTML = "";
     const empty = el("div", "empty-state");

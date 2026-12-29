@@ -45,7 +45,8 @@ repositório (`fonte: "github"` no `config.js`), com a mesma estrutura de
 pastas. Na interface, em "Fonte da biblioteca", dá para testar outra
 configuração só naquele aparelho; isso não substitui a configuração oficial
 e portátil do `config.js`. O botão "Usar configuração oficial" apaga o teste
-local e volta ao `config.js`.
+local e volta ao `config.js`. Quando a configuração oficial do Drive estiver
+completa, os campos de teste somem automaticamente da interface.
 
 Detalhes:
 

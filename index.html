@@ -7,7 +7,7 @@
 <meta name="description" content="Aplicativo web de áudio que carrega sua biblioteca do diretório configurado, organizada por gênero, artista e álbum, com repetição A-B, todos os modos de repetição e timer de desligamento automático.">
 <meta name="theme-color" content="#0c0c12">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23121218'/%3E%3Ccircle cx='50' cy='50' r='18' fill='%23ff5c7a'/%3E%3Ccircle cx='50' cy='50' r='5' fill='%23fff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 
@@ -42,7 +42,7 @@
       </div>
     </div>
 
-    <details class="directory-config">
+    <details id="directoryConfig" class="directory-config">
       <summary>Fonte da biblioteca: <strong id="directoryName">Google Drive</strong></summary>
       <form id="directoryForm">
         <p><strong>Configuração oficial e portátil:</strong> fica no <code>config.js</code> e vale em qualquer aparelho. Os campos abaixo são só um <strong>teste temporário neste aparelho</strong>: preencher aqui não publica a configuração nem faz ela valer em outro celular ou computador.</p>
@@ -229,7 +229,7 @@
 
 <audio id="audio" preload="metadata" crossorigin="anonymous"></audio>
 
-<script src="config.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
