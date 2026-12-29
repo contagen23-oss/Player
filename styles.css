@@ -14,6 +14,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; padding: 0; }
 
 body {
@@ -379,9 +380,11 @@ input[type="range"]::-moz-range-thumb {
 }
 
 @media (max-width: 640px) {
-  body { padding-bottom: 150px; }
+  body { padding-bottom: 212px; }
   .player-inner { padding: 8px 12px 10px; }
-  .player-main { gap: 10px; }
+  .player-main { gap: 10px; flex-wrap: wrap; }
+  .track-meta { flex: 1 1 calc(100% - 64px); }
+  .controls { flex: 1 1 100%; justify-content: center; }
   .artwork-wrap, #artwork, .artwork-fallback { width: 52px; height: 52px; border-radius: 12px; }
   .player-bar.expanded .artwork-wrap,
   .player-bar.expanded #artwork,
